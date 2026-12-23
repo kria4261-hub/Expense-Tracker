@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 import 'bar.dart';
 import 'recent.dart';
 import 'search.dart';
@@ -28,25 +30,71 @@ class Expense{
     final String header;
     final double amount;
     final DateTime date;
-    Expense(this.header, this.amount, this.dropdownvalue): date=DateTime.now();
+    Expense(this.header, this.amount, this.dropdownvalue, {DateTime ? date}): date=date ?? DateTime.now();
+
+    Map<String, dynamic> toJson() => {
+        'header': header,
+        'amount': amount,
+        'type': dropdownvalue,
+        'date': date.toIso8601String(),
+      };
+
+  // unpacking: Map -> Expense
+  factory Expense.fromJson(Map<String, dynamic> json) => Expense(
+        json['header'],
+        json['amount'],
+        json['type'],
+        date: DateTime.parse(json['date']),
+      );
 }
 
 class _HomeState extends State<Home>
 {
-
-  final List<Expense> _expense=[];
+  List<Expense> _expense=[];
+  double get total => _expense.fold(0.0, (sum, e) => sum + e.amount);
   final _textcontroller1= TextEditingController();
   final _textcontroller2= TextEditingController();
 
-  void _submit(){
+  @override
+  void initState(){
+    super.initState();
+    _loadItems();
+  }
+
+  Future<void> _loadItems() async {
+    final prefs= await SharedPreferences.getInstance();
+    final saved=prefs.getStringList('expense')??[] ;
+    setState(() {
+      _expense = saved.map((s) => Expense.fromJson(jsonDecode(s))).toList();
+    });
+  }
+
+  Future<void> _saveItems() async {
+    final prefs = await SharedPreferences.getInstance();
+    final str=  _expense.map((e) => jsonEncode(e.toJson())).toList();
+    await prefs.setStringList('expense', str);
+  }
+
+  Future<void> removeItem(int index) async{
+    setState(() => _expense.removeAt(index));
+    await _saveItems();
+  }
+
+  void submit(){
     final header= _textcontroller1.text;
     final amount= double.tryParse(_textcontroller2.text);
 
     if (header.isEmpty || amount == null) return; 
 
     setState(() {
+      if(_editIdx==null){
       _expense.add(Expense(header, amount, dropdownvalue));
+      }
+      else{
+        _expense[_editIdx!]= Expense(header, amount, dropdownvalue, date: _expense[_editIdx!].date);
+      }
     });
+    _saveItems();
     _textcontroller1.clear();
     _textcontroller2.clear();
     Navigator.pop(context);
@@ -58,8 +106,15 @@ class _HomeState extends State<Home>
     'Savings',
   ];
 
-  void _showFrm(BuildContext context)
+  int? _editIdx;
+  void showFrm(BuildContext context, {int ? index})
   {
+    _editIdx= index;
+    final old= index==null ? null : _expense[index];
+    _textcontroller1.text= old==null ? '':old.header ;
+    _textcontroller2.text= old==null ? '':old.amount.toString() ;
+    dropdownvalue= old?.dropdownvalue?? 'Expense';
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -84,7 +139,7 @@ class _HomeState extends State<Home>
                         border: OutlineInputBorder(),
                         hintText: 'Header'
                       ),
-                      onSubmitted: (_)=>_submit(),
+                      onSubmitted: (_)=>submit(),
                     ),
                     SizedBox(height: 20,),
                     TextField(
@@ -93,7 +148,7 @@ class _HomeState extends State<Home>
                         hintText: 'Amount',
                         border: OutlineInputBorder()
                       ),
-                      onSubmitted: (_)=>_submit(),
+                      onSubmitted: (_)=>submit(),
                     ),
                     StatefulBuilder(
                       builder: (context, setDdm){
@@ -113,7 +168,7 @@ class _HomeState extends State<Home>
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         ElevatedButton(
-                          onPressed: _submit, 
+                          onPressed: submit, 
                           child: Text('Submit')
                       ),
                       ElevatedButton(
@@ -176,7 +231,7 @@ class _HomeState extends State<Home>
         floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
         floatingActionButton: Builder(
           builder: (context)=> FloatingActionButton(
-            onPressed: ()=> _showFrm(context),
+            onPressed: ()=> showFrm(context),
             tooltip:'Add',
             child: Icon(Icons.add),
         ),
@@ -186,9 +241,25 @@ class _HomeState extends State<Home>
           padding: const EdgeInsets.only(top: 20),
           child: Column(
             children: [
+              Text('Balance',
+              textAlign: TextAlign.left,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Text(
+                textAlign: TextAlign.left,
+                '${total.toString()}',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+
               graph(expense: _expense,),
               Expanded(
-                child: data(expense: _expense),
+                child: data(expense: _expense, onDelete: removeItem, show: (i)=>showFrm(context, index: i),),
               ),
             ],
           ),

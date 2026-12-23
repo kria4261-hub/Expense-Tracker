@@ -6,13 +6,15 @@ import 'filter.dart';
 class data extends StatefulWidget
 {
   final List<Expense> expense;
-  const data({super.key, required this.expense});
+  final void Function (int index) onDelete;
+  final void Function (int index) show;
+  const data({super.key, required this.expense, required this.onDelete,  required this.show});
   @override
   State<data> createState ()=> _dataState();
 }
 
 class _dataState extends State<data>
-{ 
+{
   @override
   Widget build(BuildContext context)
   {
@@ -46,6 +48,7 @@ class _dataState extends State<data>
                     DataColumn(label: Text('Date')),
                     DataColumn(label: Text('Heading')),
                     DataColumn(label: Text('Amount')),
+                    DataColumn(label: Text('Actions'))
                   ], 
                   rows: [
                     for(int i=0; i<list.length; i++ )
@@ -62,7 +65,26 @@ class _dataState extends State<data>
                         ),
                         
                         )),
-                      
+                      DataCell(
+                        Row(
+                          children: [
+                            IconButton(
+                              onPressed: (){
+                                widget.show(i);
+                              },
+                              icon: Icon(Icons.edit),
+                              ),
+                            IconButton(
+                              onPressed:(){
+                                widget.onDelete(i);
+                                setState(() {});
+                              },
+                              icon: Icon(Icons.delete),
+                              ),
+                            ],
+                        )
+
+                      ),
                       
                   ])
                   ]),
